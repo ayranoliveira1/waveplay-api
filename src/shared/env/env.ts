@@ -17,6 +17,7 @@ export const envSchema = z.object({
     .url()
     .optional()
     .default('https://embedplay.vip'),
+  FLARESOLVERR_URL: z.string().optional(),
   PROXY_URL: z.string().optional(),
   CORS_ORIGIN: z.string().optional().default('http://localhost:3000'),
   REDIS_URL: z.string(),

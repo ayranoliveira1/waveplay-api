@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common'
-import axios from 'axios'
-import type { AxiosInstance } from 'axios'
+import axios, { type AxiosInstance } from 'axios'
 import type { Browser } from 'puppeteer'
 import puppeteer from 'puppeteer-extra'
 import StealthPlugin from 'puppeteer-extra-plugin-stealth'
@@ -75,6 +74,7 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
   private readonly api: AxiosInstance
   private readonly baseUrl: string
   private readonly proxy: URL | null
+  private readonly flaresolverrUrl: string | null
   private browser: Browser | null = null
 
   constructor(private env: EnvService) {
@@ -82,6 +82,8 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
     this.baseUrl = this.env.get('EMBED_SOURCES_BASE_URL')
     const proxyUrl = this.env.get('PROXY_URL')
     this.proxy = proxyUrl ? new URL(proxyUrl) : null
+    const flaresolverrUrl = this.env.get('FLARESOLVERR_URL')
+    this.flaresolverrUrl = flaresolverrUrl || null
     const agent = proxyUrl
       ? new ProxyAgent({ getProxyForUrl: () => proxyUrl })
       : undefined
@@ -115,6 +117,41 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
         'Puppeteer initialization failed, will use axios fallback',
       )
     }
+  }
+
+  private async resolveWithFlareSolverr(path: string): Promise<string> {
+    if (!this.flaresolverrUrl) {
+      throw new Error('FlareSolverr não configurado')
+    }
+
+    const url = `${this.baseUrl}${path}`
+    const response = await axios.post(
+      `${this.flaresolverrUrl}/v1`,
+      {
+        cmd: 'request.get',
+        url,
+        maxTimeout: 60000,
+      },
+      {
+        headers: { 'Content-Type': 'application/json' },
+        timeout: 70000,
+      },
+    )
+
+    const solution = response.data.solution
+    if (!solution) {
+      throw new Error('FlareSolverr não retornou solução')
+    }
+
+    if (solution.status !== 200) {
+      throw new Error(`FlareSolverr retornou status ${solution.status}`)
+    }
+
+    if (!solution.response || typeof solution.response !== 'string') {
+      throw new Error('FlareSolverr não retornou HTML válido')
+    }
+
+    return solution.response
   }
 
   private async getPageWithBrowser(path: string): Promise<string> {
@@ -152,7 +189,11 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
       const pagePath = `/filme/${tmdbId}`
       let html: string
       try {
-        html = await this.getPageWithBrowser(pagePath)
+        if (this.flaresolverrUrl) {
+          html = await this.resolveWithFlareSolverr(pagePath)
+        } else {
+          html = await this.getPageWithBrowser(pagePath)
+        }
       } catch {
         html = await this.getPage(pagePath)
       }
@@ -195,7 +236,11 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
       const pagePath = `/serie/${tmdbId}/${season}/${episode}`
       let html: string
       try {
-        html = await this.getPageWithBrowser(pagePath)
+        if (this.flaresolverrUrl) {
+          html = await this.resolveWithFlareSolverr(pagePath)
+        } else {
+          html = await this.getPageWithBrowser(pagePath)
+        }
       } catch {
         html = await this.getPage(pagePath)
       }
