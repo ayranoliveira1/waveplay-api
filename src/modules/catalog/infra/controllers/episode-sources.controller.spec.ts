@@ -74,7 +74,7 @@ describe('EpisodeSourcesController', () => {
     expect(response.status).toBe(200)
     expect(response.body).toEqual({
       success: true,
-      data: { sources: [] },
+      data: { sources: [], complete: true },
       error: null,
     })
   })

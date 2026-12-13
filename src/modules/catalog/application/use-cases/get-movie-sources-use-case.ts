@@ -3,13 +3,13 @@ import { Injectable } from '@nestjs/common'
 import type { Either } from '@/core/either'
 import { right } from '@/core/either'
 import { CatalogCacheService } from '../../infra/catalog-cache.service'
-import type { EmbedSource } from '../../domain/ports/embed-sources-provider.port'
+import type { EmbedSourcesResult } from '../../domain/ports/embed-sources-provider.port'
 
 interface GetMovieSourcesUseCaseRequest {
   id: number
 }
 
-type GetMovieSourcesUseCaseResponse = Either<never, { sources: EmbedSource[] }>
+type GetMovieSourcesUseCaseResponse = Either<never, EmbedSourcesResult>
 
 @Injectable()
 export class GetMovieSourcesUseCase {
@@ -18,8 +18,8 @@ export class GetMovieSourcesUseCase {
   async execute(
     request: GetMovieSourcesUseCaseRequest,
   ): Promise<GetMovieSourcesUseCaseResponse> {
-    const sources = await this.catalogCache.getMovieSources(request.id)
+    const result = await this.catalogCache.getMovieSources(request.id)
 
-    return right({ sources })
+    return right(result)
   }
 }

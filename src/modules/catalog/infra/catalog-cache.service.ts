@@ -13,7 +13,6 @@ import {
 } from '../domain/ports/catalog-provider.port'
 import {
   EmbedSourcesProviderPort,
-  type EmbedSource,
   type EmbedSourcesResult,
 } from '../domain/ports/embed-sources-provider.port'
 import { MoviePresenter } from './presenters/movie-presenter'
@@ -292,22 +291,21 @@ export class CatalogCacheService {
     })
   }
 
-  async getMovieSources(id: number): Promise<EmbedSource[]> {
-    const { sources } = await this.getOrFetch(
+  async getMovieSources(id: number): Promise<EmbedSourcesResult> {
+    return this.getOrFetch(
       `catalog:sources:movie:${id}`,
       TTL.SOURCES,
       () => this.embedSourcesProvider.getMovieSources(id),
       isCacheableSources,
     )
-    return sources
   }
 
   async getEpisodeSources(
     seriesId: number,
     seasonNumber: number,
     episodeNumber: number,
-  ): Promise<EmbedSource[]> {
-    const { sources } = await this.getOrFetch(
+  ): Promise<EmbedSourcesResult> {
+    return this.getOrFetch(
       `catalog:sources:tv:${seriesId}:${seasonNumber}:${episodeNumber}`,
       TTL.SOURCES,
       () =>
@@ -318,6 +316,5 @@ export class CatalogCacheService {
         ),
       isCacheableSources,
     )
-    return sources
   }
 }

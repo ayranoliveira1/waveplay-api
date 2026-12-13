@@ -33,7 +33,10 @@ describe('GetEpisodeSourcesUseCase', () => {
     })
 
     expect(result.isRight()).toBe(true)
-    expect(result.value).toEqual({ sources: embedSourcesProvider.sources })
+    expect(result.value).toEqual({
+      sources: embedSourcesProvider.sources,
+      complete: true,
+    })
   })
 
   it('should return right with empty list when there are no sources', async () => {
@@ -46,6 +49,6 @@ describe('GetEpisodeSourcesUseCase', () => {
     })
 
     expect(result.isRight()).toBe(true)
-    expect(result.value).toEqual({ sources: [] })
+    expect(result.value).toEqual({ sources: [], complete: true })
   })
 })

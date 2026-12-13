@@ -63,7 +63,7 @@ describe('MovieSourcesController', () => {
     expect(response.status).toBe(200)
     expect(response.body).toEqual({
       success: true,
-      data: { sources: embedSourcesProvider.sources },
+      data: { sources: embedSourcesProvider.sources, complete: true },
       error: null,
     })
   })

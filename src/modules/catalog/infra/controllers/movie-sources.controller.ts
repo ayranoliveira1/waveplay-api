@@ -20,7 +20,8 @@ export class MovieSourcesController {
 
     return {
       success: true,
-      data: { sources: result.value.sources },
+      // complete com lista vazia: o título não existe no embed (indisponível), não é falha
+      data: { sources: result.value.sources, complete: result.value.complete },
       error: null,
     }
   }

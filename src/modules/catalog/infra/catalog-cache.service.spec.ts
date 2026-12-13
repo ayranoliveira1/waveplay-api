@@ -152,8 +152,14 @@ describe('CatalogCacheService', () => {
     const movie = await sut.getMovieSources(550)
     const episode = await sut.getEpisodeSources(1396, 1, 1)
 
-    expect(movie).toEqual(embedSourcesProvider.sources)
-    expect(episode).toEqual(embedSourcesProvider.sources)
+    expect(movie).toEqual({
+      sources: embedSourcesProvider.sources,
+      complete: false,
+    })
+    expect(episode).toEqual({
+      sources: embedSourcesProvider.sources,
+      complete: false,
+    })
     expect(redis.set).not.toHaveBeenCalled()
   })
 
@@ -162,7 +168,7 @@ describe('CatalogCacheService', () => {
 
     const movie = await sut.getMovieSources(550)
 
-    expect(movie).toEqual([])
+    expect(movie).toEqual({ sources: [], complete: true })
     expect(redis.set).toHaveBeenCalledWith(
       'catalog:sources:movie:550',
       expect.any(String),
