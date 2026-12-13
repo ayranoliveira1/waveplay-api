@@ -88,7 +88,8 @@ describe('EmbedplaySourcesProvider', () => {
     warn = vi.spyOn(Logger.prototype, 'warn')
     warn.mockClear()
     sut = new EmbedplaySourcesProvider({
-      get: () => baseUrl,
+      get: (key: string) =>
+        key === 'EMBED_SOURCES_BASE_URL' ? baseUrl : undefined,
     } as unknown as EnvService)
   })
 
