@@ -39,9 +39,9 @@ const TTL = {
   SOURCES: 3600,
 } as const
 
-// Lista vazia ou parcial não entra no cache: a falha do embed deve ser tentada de novo no próximo pedido
-const isCacheableSources = ({ sources, complete }: EmbedSourcesResult) =>
-  complete && sources.length > 0
+// Lista parcial não entra no cache: a falha do embed deve ser tentada de novo no próximo pedido.
+// Lista vazia completa (título ausente no embed) entra, para não repetir o FlareSolverr a cada pedido
+const isCacheableSources = ({ complete }: EmbedSourcesResult) => complete
 
 @Injectable()
 export class CatalogCacheService {

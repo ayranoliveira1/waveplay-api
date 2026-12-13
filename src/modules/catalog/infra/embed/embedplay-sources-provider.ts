@@ -29,6 +29,9 @@ const USER_AGENT =
 
 const PAGE_REFERER = 'https://embedplayapi.top/'
 
+// Título inexistente no embed redireciona para cá; FlareSolverr e Puppeteer seguem o redirect e recebem 200
+const NOT_FOUND_PATH = '/404.php'
+
 puppeteer.use(StealthPlugin())
 
 const optionsResponseSchema = z.object({
@@ -122,7 +125,7 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
     }
   }
 
-  private async resolveWithFlareSolverr(path: string): Promise<string> {
+  private async resolveWithFlareSolverr(path: string): Promise<string | null> {
     if (!this.flaresolverrUrl) {
       throw new Error('FlareSolverr não configurado')
     }
@@ -161,10 +164,11 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
       'User-Agent': solution.userAgent ?? USER_AGENT,
     }
 
+    if (new URL(solution.url).pathname === NOT_FOUND_PATH) return null
     return solution.response
   }
 
-  private async getPageWithBrowser(path: string): Promise<string> {
+  private async getPageWithBrowser(path: string): Promise<string | null> {
     if (!this.browser) {
       throw new Error('Browser not available')
     }
@@ -187,6 +191,7 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
       if (!response?.ok()) {
         throw new Error(`Embed respondeu ${response?.status()} em ${path}`)
       }
+      if (new URL(response.url()).pathname === NOT_FOUND_PATH) return null
       const html = await page.content()
       return html
     } finally {
@@ -194,19 +199,22 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
     }
   }
 
+  // null: o título não existe no embed
+  private async fetchPage(path: string): Promise<string | null> {
+    try {
+      return this.flaresolverrUrl
+        ? await this.resolveWithFlareSolverr(path)
+        : await this.getPageWithBrowser(path)
+    } catch {
+      return this.getPage(path)
+    }
+  }
+
   async getMovieSources(tmdbId: number): Promise<EmbedSourcesResult> {
     try {
       const pagePath = `/filme/${tmdbId}`
-      let html: string
-      try {
-        if (this.flaresolverrUrl) {
-          html = await this.resolveWithFlareSolverr(pagePath)
-        } else {
-          html = await this.getPageWithBrowser(pagePath)
-        }
-      } catch {
-        html = await this.getPage(pagePath)
-      }
+      const html = await this.fetchPage(pagePath)
+      if (html === null) return { sources: [], complete: true }
       if (!hasMovieTabs(html)) {
         this.logger.warn(
           `Filme ${tmdbId}: página do embed sem as abas de fontes (layout mudou?)`,
@@ -244,16 +252,8 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
   ): Promise<EmbedSourcesResult> {
     try {
       const pagePath = `/serie/${tmdbId}/${season}/${episode}`
-      let html: string
-      try {
-        if (this.flaresolverrUrl) {
-          html = await this.resolveWithFlareSolverr(pagePath)
-        } else {
-          html = await this.getPageWithBrowser(pagePath)
-        }
-      } catch {
-        html = await this.getPage(pagePath)
-      }
+      const html = await this.fetchPage(pagePath)
+      if (html === null) return { sources: [], complete: true }
       if (!hasSeasonBlocks(html)) {
         this.logger.warn(
           `Série ${tmdbId}: página do embed sem as temporadas (layout mudou?)`,
