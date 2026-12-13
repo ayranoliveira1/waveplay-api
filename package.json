@@ -54,6 +54,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "uuidv7": "^1.2.1",
+    "yauzl": "^3.4.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {
@@ -92,7 +93,8 @@
       "unrs-resolver",
       "@swc/core",
       "prisma",
-      "@prisma/engines"
+      "@prisma/engines",
+      "puppeteer"
     ]
   }
 }
