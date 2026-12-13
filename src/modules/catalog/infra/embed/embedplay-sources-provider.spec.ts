@@ -119,6 +119,35 @@ describe('EmbedplaySourcesProvider', () => {
     })
   })
 
+  it('should send the FlareSolverr Cloudflare cookie and User-Agent to the embed api', async () => {
+    routes[
+      `POST ${JSON.stringify({ cmd: 'request.get', url: `${baseUrl}/filme/550`, maxTimeout: 60000 })}`
+    ] = {
+      status: 200,
+      body: JSON.stringify({
+        solution: {
+          status: 200,
+          response: fixture('filme-550.html'),
+          cookies: [{ name: 'cf_clearance', value: 'abc' }],
+          userAgent: 'FlareSolverr-UA',
+        },
+      }),
+    }
+    sut = new EmbedplaySourcesProvider({
+      get: (key: string) =>
+        ({ EMBED_SOURCES_BASE_URL: baseUrl, FLARESOLVERR_URL: baseUrl })[key],
+    } as unknown as EnvService)
+
+    await sut.getMovieSources(550)
+
+    const apiHits = hits.filter((hit) => hit.url === '/api')
+    expect(apiHits.length).toBeGreaterThan(0)
+    for (const hit of apiHits) {
+      expect(hit.headers.cookie).toBe('cf_clearance=abc')
+      expect(hit.headers['user-agent']).toBe('FlareSolverr-UA')
+    }
+  })
+
   it('should mark movie sources complete when every getPlayer resolves', async () => {
     routes['POST action=getPlayer&video_id=71427'] = {
       status: 200,

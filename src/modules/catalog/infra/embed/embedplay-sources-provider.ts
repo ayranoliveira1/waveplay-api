@@ -76,6 +76,8 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
   private readonly proxy: URL | null
   private readonly flaresolverrUrl: string | null
   private browser: Browser | null = null
+  // O cf_clearance do FlareSolverr só vale com o mesmo IP e User-Agent, por isso os dois viajam juntos
+  private cloudflareHeaders: Record<string, string> = {}
 
   constructor(private env: EnvService) {
     super()
@@ -150,6 +152,13 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
 
     if (!solution.response || typeof solution.response !== 'string') {
       throw new Error('FlareSolverr não retornou HTML válido')
+    }
+
+    this.cloudflareHeaders = {
+      Cookie: (solution.cookies ?? [])
+        .map((c: { name: string; value: string }) => `${c.name}=${c.value}`)
+        .join('; '),
+      'User-Agent': solution.userAgent ?? USER_AGENT,
     }
 
     return solution.response
@@ -307,6 +316,7 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
   ): Promise<unknown> {
     const { data } = await this.api.post('/api', new URLSearchParams(params), {
       headers: {
+        ...this.cloudflareHeaders,
         Referer: this.api.getUri({ url: pagePath }),
         'X-Requested-With': 'XMLHttpRequest',
       },
