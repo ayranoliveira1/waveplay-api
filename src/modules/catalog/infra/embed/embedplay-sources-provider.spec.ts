@@ -127,6 +127,7 @@ describe('EmbedplaySourcesProvider', () => {
       body: JSON.stringify({
         solution: {
           status: 200,
+          url: `${baseUrl}/filme/550`,
           response: fixture('filme-550.html'),
           cookies: [{ name: 'cf_clearance', value: 'abc' }],
           userAgent: 'FlareSolverr-UA',
@@ -146,6 +147,36 @@ describe('EmbedplaySourcesProvider', () => {
       expect(hit.headers.cookie).toBe('cf_clearance=abc')
       expect(hit.headers['user-agent']).toBe('FlareSolverr-UA')
     }
+  })
+
+  it('should return a complete empty list without warning when FlareSolverr lands on the embed 404', async () => {
+    for (const path of ['/filme/554', '/serie/1396/1/4']) {
+      routes[
+        `POST ${JSON.stringify({ cmd: 'request.get', url: `${baseUrl}${path}`, maxTimeout: 60000 })}`
+      ] = {
+        status: 200,
+        body: JSON.stringify({
+          solution: {
+            status: 200,
+            url: `${baseUrl}/404.php`,
+            response: '<title>404 Página não encontrada</title>',
+            cookies: [],
+            userAgent: 'FlareSolverr-UA',
+          },
+        }),
+      }
+    }
+    sut = new EmbedplaySourcesProvider({
+      get: (key: string) =>
+        ({ EMBED_SOURCES_BASE_URL: baseUrl, FLARESOLVERR_URL: baseUrl })[key],
+    } as unknown as EnvService)
+
+    expect(await sut.getMovieSources(554)).toEqual({ sources: [], complete: true })
+    expect(await sut.getEpisodeSources(1396, 1, 4)).toEqual({
+      sources: [],
+      complete: true,
+    })
+    expect(warn).not.toHaveBeenCalled()
   })
 
   it('should mark movie sources complete when every getPlayer resolves', async () => {

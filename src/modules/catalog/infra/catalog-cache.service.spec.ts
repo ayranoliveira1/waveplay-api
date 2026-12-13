@@ -157,14 +157,17 @@ describe('CatalogCacheService', () => {
     expect(redis.set).not.toHaveBeenCalled()
   })
 
-  it('does not cache empty sources', async () => {
+  it('caches a complete empty list (title missing on the embed)', async () => {
     embedSourcesProvider.sources = []
 
     const movie = await sut.getMovieSources(550)
-    const episode = await sut.getEpisodeSources(1396, 1, 1)
 
     expect(movie).toEqual([])
-    expect(episode).toEqual([])
-    expect(redis.set).not.toHaveBeenCalled()
+    expect(redis.set).toHaveBeenCalledWith(
+      'catalog:sources:movie:550',
+      expect.any(String),
+      'EX',
+      3600,
+    )
   })
 })
