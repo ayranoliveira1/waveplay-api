@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common'
 import axios from 'axios'
+import * as puppeteer from 'puppeteer'
 import type { AxiosInstance } from 'axios'
 import { z } from 'zod'
 
@@ -24,7 +25,6 @@ import {
 const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
 
-// O embed recusa páginas sem o referer do domínio que o incorpora
 const PAGE_REFERER = 'https://embedplayapi.top/'
 
 const optionsResponseSchema = z.object({
@@ -47,7 +47,6 @@ function toSource(audio: EmbedAudio, label: string, url: string): EmbedSource {
   const directUrl = toDirectUrl(url)
   const vidsrc = isVidsrc(directUrl)
 
-  // O Vidsrc recusa iframe com sandbox e é a única fonte que informa o tempo do vídeo
   return {
     audio,
     server: serverOf(label),
@@ -69,23 +68,67 @@ function dubbedFirst(sources: EmbedSource[]): EmbedSource[] {
 export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
   private readonly logger = new Logger(EmbedplaySourcesProvider.name)
   private readonly api: AxiosInstance
+  private readonly baseUrl: string
+  private browser: puppeteer.Browser | null = null
 
   constructor(private env: EnvService) {
     super()
+    this.baseUrl = this.env.get('EMBED_SOURCES_BASE_URL')
     this.api = axios.create({
-      baseURL: this.env.get('EMBED_SOURCES_BASE_URL'),
+      baseURL: this.baseUrl,
       timeout: 8000,
-      // Título fora do embed responde 302 para /404.php, que é 200 e não pode virar "página sem fontes"
       maxRedirects: 0,
       headers: { 'User-Agent': USER_AGENT },
       validateStatus: (status) => status === 200,
     })
+    this.initBrowser()
+  }
+
+  private async initBrowser() {
+    try {
+      this.browser = await puppeteer.launch({
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      })
+    } catch {
+      this.logger.warn(
+        'Puppeteer initialization failed, will use axios fallback',
+      )
+    }
+  }
+
+  private async getPageWithBrowser(path: string): Promise<string> {
+    if (!this.browser) {
+      throw new Error('Browser not available')
+    }
+    const page = await this.browser.newPage()
+    await page.setViewport({ width: 1920, height: 1080 })
+    await page.setUserAgent(USER_AGENT)
+    await page.setExtraHTTPHeaders({ Referer: PAGE_REFERER })
+    try {
+      const url = `${this.baseUrl}${path}`
+      const response = await page.goto(url, {
+        waitUntil: 'networkidle0',
+      })
+      if (!response) {
+        throw new Error('Failed to load page')
+      }
+      const html = await page.content()
+      return html
+    } finally {
+      await page.close()
+    }
   }
 
   async getMovieSources(tmdbId: number): Promise<EmbedSourcesResult> {
     try {
       const pagePath = `/filme/${tmdbId}`
-      const html = await this.getPage(pagePath)
+      let html: string
+      try {
+        html = await this.getPageWithBrowser(pagePath)
+      } catch {
+        html = await this.getPage(pagePath)
+      }
       if (!hasMovieTabs(html)) {
         this.logger.warn(
           `Filme ${tmdbId}: página do embed sem as abas de fontes (layout mudou?)`,
@@ -123,7 +166,12 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
   ): Promise<EmbedSourcesResult> {
     try {
       const pagePath = `/serie/${tmdbId}/${season}/${episode}`
-      const html = await this.getPage(pagePath)
+      let html: string
+      try {
+        html = await this.getPageWithBrowser(pagePath)
+      } catch {
+        html = await this.getPage(pagePath)
+      }
       if (!hasSeasonBlocks(html)) {
         this.logger.warn(
           `Série ${tmdbId}: página do embed sem as temporadas (layout mudou?)`,
@@ -154,7 +202,6 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
         return toSource(audio, label, option.url)
       })
 
-      // Como o addVidsrcLegendado do embed: só entra quando o episódio tem ao menos uma opção
       sources.push(
         toSource(
           'legendado',

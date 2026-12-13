@@ -17,6 +17,7 @@ export const envSchema = z.object({
     .url()
     .optional()
     .default('https://embedplay.vip'),
+  PROXY_URL: z.string().optional(),
   CORS_ORIGIN: z.string().optional().default('http://localhost:3000'),
   REDIS_URL: z.string(),
   EMAIL_USER: z.string().email(),
