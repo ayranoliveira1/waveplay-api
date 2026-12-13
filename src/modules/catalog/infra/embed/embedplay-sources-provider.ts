@@ -84,6 +84,7 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
     this.proxy = proxyUrl ? new URL(proxyUrl) : null
     const flaresolverrUrl = this.env.get('FLARESOLVERR_URL')
     this.flaresolverrUrl = flaresolverrUrl || null
+    this.logger.log(`FLARESOLVERR_URL: ${this.flaresolverrUrl || 'NOT SET'}`)
     const agent = proxyUrl
       ? new ProxyAgent({ getProxyForUrl: () => proxyUrl })
       : undefined
