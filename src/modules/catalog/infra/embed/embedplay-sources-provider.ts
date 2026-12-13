@@ -1,7 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common'
 import axios from 'axios'
-import * as puppeteer from 'puppeteer'
 import type { AxiosInstance } from 'axios'
+import type { Browser } from 'puppeteer'
+import puppeteer from 'puppeteer-extra'
+import StealthPlugin from 'puppeteer-extra-plugin-stealth'
+import { ProxyAgent } from 'proxy-agent'
 import { z } from 'zod'
 
 import { EnvService } from '../../../../shared/env/env.service'
@@ -26,6 +29,8 @@ const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
 
 const PAGE_REFERER = 'https://embedplayapi.top/'
+
+puppeteer.use(StealthPlugin())
 
 const optionsResponseSchema = z.object({
   data: z.object({
@@ -69,17 +74,26 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
   private readonly logger = new Logger(EmbedplaySourcesProvider.name)
   private readonly api: AxiosInstance
   private readonly baseUrl: string
-  private browser: puppeteer.Browser | null = null
+  private readonly proxy: URL | null
+  private browser: Browser | null = null
 
   constructor(private env: EnvService) {
     super()
     this.baseUrl = this.env.get('EMBED_SOURCES_BASE_URL')
+    const proxyUrl = this.env.get('PROXY_URL')
+    this.proxy = proxyUrl ? new URL(proxyUrl) : null
+    const agent = proxyUrl
+      ? new ProxyAgent({ getProxyForUrl: () => proxyUrl })
+      : undefined
     this.api = axios.create({
       baseURL: this.baseUrl,
       timeout: 8000,
       maxRedirects: 0,
       headers: { 'User-Agent': USER_AGENT },
       validateStatus: (status) => status === 200,
+      httpAgent: agent,
+      httpsAgent: agent,
+      proxy: agent ? false : undefined,
     })
     this.initBrowser()
   }
@@ -88,7 +102,13 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
     try {
       this.browser = await puppeteer.launch({
         headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
+        args: [
+          '--no-sandbox',
+          '--disable-setuid-sandbox',
+          ...(this.proxy
+            ? [`--proxy-server=${this.proxy.protocol}//${this.proxy.host}`]
+            : []),
+        ],
       })
     } catch {
       this.logger.warn(
@@ -105,13 +125,20 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
     await page.setViewport({ width: 1920, height: 1080 })
     await page.setUserAgent(USER_AGENT)
     await page.setExtraHTTPHeaders({ Referer: PAGE_REFERER })
+    if (this.proxy?.username) {
+      await page.authenticate({
+        username: decodeURIComponent(this.proxy.username),
+        password: decodeURIComponent(this.proxy.password),
+      })
+    }
     try {
       const url = `${this.baseUrl}${path}`
       const response = await page.goto(url, {
         waitUntil: 'networkidle0',
       })
-      if (!response) {
-        throw new Error('Failed to load page')
+      // O desafio do Cloudflare responde 403 com HTML, que não pode virar "página sem fontes"
+      if (!response?.ok()) {
+        throw new Error(`Embed respondeu ${response?.status()} em ${path}`)
       }
       const html = await page.content()
       return html
