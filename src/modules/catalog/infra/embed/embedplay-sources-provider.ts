@@ -33,6 +33,10 @@ const PAGE_REFERER = 'https://embedplayapi.top/'
 // Título inexistente no embed redireciona para cá; FlareSolverr e Puppeteer seguem o redirect e recebem 200
 const NOT_FOUND_PATH = '/404.php'
 
+// O embed continua listando vídeos do ABYS removidos por DMCA; a página do player mostra só o aviso
+const ABYSS_HOST = 'player.abyssplayer.com'
+const TAKEN_DOWN_MARK = 'Take down by DMCA'
+
 puppeteer.use(StealthPlugin())
 
 const optionsResponseSchema = z.object({
@@ -239,7 +243,7 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
       const resolved = sources.filter((source) => source !== null)
 
       return {
-        sources: dubbedFirst(resolved),
+        sources: dubbedFirst(await this.withoutTakenDown(resolved)),
         complete: resolved.length === items.length,
       }
     } catch (error) {
@@ -295,12 +299,37 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
         ),
       )
 
-      return { sources: dubbedFirst(sources), complete: true }
+      return {
+        sources: dubbedFirst(await this.withoutTakenDown(sources)),
+        complete: true,
+      }
     } catch (error) {
       this.logger.warn(
         `Fontes do episódio ${tmdbId} T${season}E${episode} indisponíveis: ${error}`,
       )
       return { sources: [], complete: false }
+    }
+  }
+
+  private async withoutTakenDown(
+    sources: EmbedSource[],
+  ): Promise<EmbedSource[]> {
+    const takenDown = await Promise.all(
+      sources.map((source) => this.isTakenDown(source.url)),
+    )
+    return sources.filter((_, i) => !takenDown[i])
+  }
+
+  // Na dúvida a fonte fica: só sai quando o ABYS confirma a remoção
+  private async isTakenDown(url: string): Promise<boolean> {
+    try {
+      if (new URL(url).hostname !== ABYSS_HOST) return false
+      const { data } = await this.api.get<string>(url, {
+        responseType: 'text',
+      })
+      return typeof data === 'string' && data.includes(TAKEN_DOWN_MARK)
+    } catch {
+      return false
     }
   }
 

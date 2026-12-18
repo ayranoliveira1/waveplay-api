@@ -16,6 +16,7 @@ import {
 } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Logger } from '@nestjs/common'
+import type { AxiosInstance } from 'axios'
 
 import { EmbedplaySourcesProvider } from './embedplay-sources-provider'
 import type { EnvService } from '@/shared/env/env.service'
@@ -56,6 +57,28 @@ let hits: Hit[]
 let warn: ReturnType<typeof vi.spyOn>
 let sut: EmbedplaySourcesProvider
 
+const ABYSS_ORIGIN = 'https://player.abyssplayer.com'
+const TAKEN_DOWN = {
+  status: 200,
+  body: '<h1>404</h1><p>Take down by DMCA</p><p>The video has violated the DMCA policy.</p>',
+}
+
+// A checagem de DMCA do ABYS vai para o servidor local, em GET /abyss?v=...
+function makeSut(env: EnvService): EmbedplaySourcesProvider {
+  const provider = new EmbedplaySourcesProvider(env)
+  const api = (provider as unknown as { api: AxiosInstance }).api
+  const get = api.get.bind(api)
+  vi.spyOn(api, 'get').mockImplementation((url, config) =>
+    get(
+      url.startsWith(ABYSS_ORIGIN)
+        ? `${baseUrl}/abyss${new URL(url).search}`
+        : url,
+      config,
+    ),
+  )
+  return provider
+}
+
 describe('EmbedplaySourcesProvider', () => {
   beforeAll(async () => {
     Logger.overrideLogger(false)
@@ -87,7 +110,7 @@ describe('EmbedplaySourcesProvider', () => {
     hits = []
     warn = vi.spyOn(Logger.prototype, 'warn')
     warn.mockClear()
-    sut = new EmbedplaySourcesProvider({
+    sut = makeSut({
       get: (key: string) =>
         key === 'EMBED_SOURCES_BASE_URL' ? baseUrl : undefined,
     } as unknown as EnvService)
@@ -134,7 +157,7 @@ describe('EmbedplaySourcesProvider', () => {
         },
       }),
     }
-    sut = new EmbedplaySourcesProvider({
+    sut = makeSut({
       get: (key: string) =>
         ({ EMBED_SOURCES_BASE_URL: baseUrl, FLARESOLVERR_URL: baseUrl })[key],
     } as unknown as EnvService)
@@ -165,7 +188,7 @@ describe('EmbedplaySourcesProvider', () => {
         },
       }),
     }
-    sut = new EmbedplaySourcesProvider({
+    sut = makeSut({
       get: (key: string) =>
         ({ EMBED_SOURCES_BASE_URL: baseUrl, FLARESOLVERR_URL: baseUrl })[key],
     } as unknown as EnvService)
@@ -197,7 +220,7 @@ describe('EmbedplaySourcesProvider', () => {
         }),
       }
     }
-    sut = new EmbedplaySourcesProvider({
+    sut = makeSut({
       get: (key: string) =>
         ({ EMBED_SOURCES_BASE_URL: baseUrl, FLARESOLVERR_URL: baseUrl })[key],
     } as unknown as EnvService)
@@ -211,6 +234,48 @@ describe('EmbedplaySourcesProvider', () => {
       complete: true,
     })
     expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('should drop an ABYS movie source taken down by DMCA and stay complete', async () => {
+    routes['POST action=getPlayer&video_id=71427'] = {
+      status: 200,
+      body: '{"data":{"video_url":"https://embedplayapiupn.upns.xyz/#kdvvqz"}}',
+    }
+    routes['GET /abyss?v=DiXWroq-N'] = TAKEN_DOWN
+
+    const result = await sut.getMovieSources(550)
+
+    expect(result.complete).toBe(true)
+    expect(result.sources.map((source) => source.label)).toEqual([
+      'Opção 2 (UPNS)',
+      'Legendado (EUA)',
+    ])
+  })
+
+  it('should drop an ABYS episode source taken down by DMCA', async () => {
+    routes['GET /abyss?v=iqYVq7a2S'] = TAKEN_DOWN
+
+    const result = await sut.getEpisodeSources(1396, 1, 1)
+
+    expect(result.complete).toBe(true)
+    expect(result.sources.map((source) => source.url)).not.toContain(
+      'https://player.abyssplayer.com/?v=iqYVq7a2S',
+    )
+    expect(result.sources.length).toBeGreaterThan(0)
+  })
+
+  it('should keep an ABYS source whose page is still a player', async () => {
+    routes['GET /abyss?v=DiXWroq-N'] = {
+      status: 200,
+      body: '<div id="player"></div>',
+    }
+
+    const result = await sut.getMovieSources(550)
+
+    expect(result.sources.map((source) => source.label)).toContain(
+      'Opção 1 (ABYS)',
+    )
+    expect(hits.some((hit) => hit.url === '/abyss?v=DiXWroq-N')).toBe(true)
   })
 
   it('should mark movie sources complete when every getPlayer resolves', async () => {
