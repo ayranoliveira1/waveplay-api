@@ -149,6 +149,37 @@ describe('EmbedplaySourcesProvider', () => {
     }
   })
 
+  it('should call the embed api on the domain FlareSolverr was redirected to', async () => {
+    const movedOrigin = baseUrl.replace('127.0.0.1', 'localhost')
+    routes[
+      `POST ${JSON.stringify({ cmd: 'request.get', url: `${baseUrl}/filme/550`, maxTimeout: 60000 })}`
+    ] = {
+      status: 200,
+      body: JSON.stringify({
+        solution: {
+          status: 200,
+          url: `${movedOrigin}/filme/550`,
+          response: fixture('filme-550.html'),
+          cookies: [{ name: 'cf_clearance', value: 'abc' }],
+          userAgent: 'FlareSolverr-UA',
+        },
+      }),
+    }
+    sut = new EmbedplaySourcesProvider({
+      get: (key: string) =>
+        ({ EMBED_SOURCES_BASE_URL: baseUrl, FLARESOLVERR_URL: baseUrl })[key],
+    } as unknown as EnvService)
+
+    await sut.getMovieSources(550)
+
+    const apiHits = hits.filter((hit) => hit.url === '/api')
+    expect(apiHits.length).toBeGreaterThan(0)
+    for (const hit of apiHits) {
+      expect(`http://${hit.headers.host}`).toBe(movedOrigin)
+      expect(hit.headers.referer).toBe(`${movedOrigin}/filme/550`)
+    }
+  })
+
   it('should return a complete empty list without warning when FlareSolverr lands on the embed 404', async () => {
     for (const path of ['/filme/554', '/serie/1396/1/4']) {
       routes[
@@ -171,7 +202,10 @@ describe('EmbedplaySourcesProvider', () => {
         ({ EMBED_SOURCES_BASE_URL: baseUrl, FLARESOLVERR_URL: baseUrl })[key],
     } as unknown as EnvService)
 
-    expect(await sut.getMovieSources(554)).toEqual({ sources: [], complete: true })
+    expect(await sut.getMovieSources(554)).toEqual({
+      sources: [],
+      complete: true,
+    })
     expect(await sut.getEpisodeSources(1396, 1, 4)).toEqual({
       sources: [],
       complete: true,

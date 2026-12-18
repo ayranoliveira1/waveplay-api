@@ -118,3 +118,13 @@ export function isVidsrc(url: string): boolean {
     return false
   }
 }
+
+// Os players da família vidsrc (vidsrc.sh, vidsrc2.ru...) recusam iframe com sandbox
+export function refusesSandbox(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url)
+    return protocol === 'https:' && /^vidsrc\d*\.[a-z]+$/.test(hostname)
+  } catch {
+    return false
+  }
+}

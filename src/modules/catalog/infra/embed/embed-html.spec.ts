@@ -7,6 +7,7 @@ import {
   serverOf,
   toDirectUrl,
   isVidsrc,
+  refusesSandbox,
   isHttpUrl,
 } from './embed-html'
 
@@ -75,6 +76,22 @@ describe('embed-html', () => {
     expect(isVidsrc('https://evil.com/?vidsrc.sh')).toBe(false)
     expect(isVidsrc('https://cdn.vidsrc.sh/embed/movie?tmdb=550')).toBe(false)
     expect(isVidsrc('http://vidsrc.sh/embed/movie?tmdb=550')).toBe(false)
+    expect(isVidsrc('https://vidsrc2.ru/embed/movie?imdb=tt0099785')).toBe(
+      false,
+    )
+  })
+
+  it('refusesSandbox', () => {
+    expect(refusesSandbox('https://vidsrc.sh/embed/movie?tmdb=550')).toBe(true)
+    expect(
+      refusesSandbox('https://vidsrc2.ru/embed/movie?imdb=tt0099785'),
+    ).toBe(true)
+    expect(refusesSandbox('https://player.abyssplayer.com/?v=rYbEVvWkB')).toBe(
+      false,
+    )
+    expect(refusesSandbox('https://evil.com/?vidsrc2.ru')).toBe(false)
+    expect(refusesSandbox('https://vidsrc2.ru.evil.com/')).toBe(false)
+    expect(refusesSandbox('http://vidsrc2.ru/embed/movie')).toBe(false)
   })
 
   it('isHttpUrl', () => {

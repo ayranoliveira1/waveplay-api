@@ -20,6 +20,7 @@ import {
   isHttpUrl,
   isVidsrc,
   parseMovieItems,
+  refusesSandbox,
   serverOf,
   toDirectUrl,
 } from './embed-html'
@@ -52,15 +53,13 @@ const playerResponseSchema = z.object({
 
 function toSource(audio: EmbedAudio, label: string, url: string): EmbedSource {
   const directUrl = toDirectUrl(url)
-  const vidsrc = isVidsrc(directUrl)
-
   return {
     audio,
     server: serverOf(label),
     label,
     url: directUrl,
-    sandbox: !vidsrc,
-    reportsTime: vidsrc,
+    sandbox: !refusesSandbox(directUrl),
+    reportsTime: isVidsrc(directUrl),
   }
 }
 
@@ -81,10 +80,13 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
   private browser: Browser | null = null
   // O cf_clearance do FlareSolverr só vale com o mesmo IP e User-Agent, por isso os dois viajam juntos
   private cloudflareHeaders: Record<string, string> = {}
+  // O embed troca de domínio por redirect (embedplay.vip → embedplay.site) e o cf_clearance só vale no destino
+  private embedOrigin: string
 
   constructor(private env: EnvService) {
     super()
     this.baseUrl = this.env.get('EMBED_SOURCES_BASE_URL')
+    this.embedOrigin = this.baseUrl
     const proxyUrl = this.env.get('PROXY_URL')
     this.proxy = proxyUrl ? new URL(proxyUrl) : null
     const flaresolverrUrl = this.env.get('FLARESOLVERR_URL')
@@ -163,6 +165,7 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
         .join('; '),
       'User-Agent': solution.userAgent ?? USER_AGENT,
     }
+    this.embedOrigin = new URL(solution.url).origin
 
     if (new URL(solution.url).pathname === NOT_FOUND_PATH) return null
     return solution.response
@@ -314,13 +317,17 @@ export class EmbedplaySourcesProvider extends EmbedSourcesProviderPort {
     pagePath: string,
     params: Record<string, string>,
   ): Promise<unknown> {
-    const { data } = await this.api.post('/api', new URLSearchParams(params), {
-      headers: {
-        ...this.cloudflareHeaders,
-        Referer: this.api.getUri({ url: pagePath }),
-        'X-Requested-With': 'XMLHttpRequest',
+    const { data } = await this.api.post(
+      `${this.embedOrigin}/api`,
+      new URLSearchParams(params),
+      {
+        headers: {
+          ...this.cloudflareHeaders,
+          Referer: `${this.embedOrigin}${pagePath}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
       },
-    })
+    )
     return data
   }
 
